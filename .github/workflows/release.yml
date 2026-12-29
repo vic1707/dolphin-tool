@@ -81,7 +81,9 @@ jobs:
       - name: Build (Linux, in Alpine)
         if: runner.os == 'Linux'
         run: |
-          docker run --rm -v "$PWD:/work" -w /work "$ALPINE" sh -euc '
+          # Not /work: Dolphin's dolphin_disable_warnings drops every compile option starting with /w or
+          # -w, and a source path under /work is one (implot's -include of its isnan fix).
+          docker run --rm -v "$PWD:/src" -w /src "$ALPINE" sh -euc '
             apk add --no-cache build-base cmake pkgconf linux-headers file git libusb-dev eudev-dev
             git config --global --add safe.directory "*" # Dolphin reads its version from the checkout, owned by another user
             ./build.sh dolphin "$0"
