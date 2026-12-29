@@ -1,0 +1,4 @@
+# The Dolphin release this repository builds: its tag and that tag's commit, both kept current by
+# Renovate. A Renovate PR bumping them is the cue to release: merge it, then push tag v<version>.
+# renovate: datasource=github-tags depName=dolphin-emu/dolphin
+2612 66e461847b41a53e2d8804d6672d61c356ea96af

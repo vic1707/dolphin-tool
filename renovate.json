@@ -1,0 +1,30 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Dolphin's latest release (UPSTREAM): its tag and commit",
+      "managerFilePatterns": ["/^UPSTREAM$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n(?<currentValue>\\S+) (?<currentDigest>[0-9a-f]{40})"
+      ],
+      "versioningTemplate": "loose"
+    },
+    {
+      "customType": "regex",
+      "description": "The Alpine image Linux builds run in",
+      "managerFilePatterns": ["/^\\.github/workflows/release\\.yml$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s*ALPINE: \\S+?:(?<currentValue>\\S+)"]
+    }
+  ],
+  "packageRules": [
+    {
+      "matchDepNames": ["dolphin-emu/dolphin"],
+      "commitMessageTopic": "Dolphin release",
+      "prBodyNotes": [
+        "A new Dolphin release. This does **not** publish anything by itself: merge it, then push tag `v<version>`."
+      ]
+    }
+  ]
+}

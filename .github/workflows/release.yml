@@ -1,0 +1,139 @@
+name: release
+
+# Push tag v<version> (UPSTREAM's version) to build and publish a release.
+# A suffix (v2612-rc1) builds the same upstream version but publishes a prerelease.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to (re)build, e.g. v2612
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  # renovate: datasource=docker depName=alpine
+  ALPINE: alpine:3.23
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      sha: ${{ steps.v.outputs.sha }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+      - id: v
+        run: |
+          tag="${TAG#v}"
+          version="${tag%%-*}"
+          read -r pinned sha < <(grep -v '^#' UPSTREAM)
+          if [[ $version != "$pinned" || ! $sha =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::tag $TAG is not UPSTREAM's version ($pinned)"
+            exit 1
+          fi
+          prerelease=false
+          [[ $tag == "$version" ]] || prerelease=true
+          {
+            echo "version=$version"
+            echo "sha=$sha"
+            echo "prerelease=$prerelease"
+          } >>"$GITHUB_OUTPUT"
+          echo "Building dolphin-tool $version from dolphin-emu/dolphin@$sha (prerelease=$prerelease)" >>"$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, asset: linux-x86_64 }
+          - { runner: ubuntu-24.04-arm, asset: linux-aarch64 }
+          - { runner: macos-15, asset: macos-arm64 }
+          - { runner: macos-15-intel, asset: macos-x86_64 }
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      SHA: ${{ needs.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dolphin-emu/dolphin
+          ref: ${{ env.SHA }}
+          path: dolphin
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Check the upstream commit
+        run: test "$(git -C dolphin rev-parse HEAD)" = "$SHA"
+
+      - name: Build (Linux, in Alpine)
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work "$ALPINE" sh -euc '
+            apk add --no-cache build-base cmake pkgconf linux-headers file git libusb-dev eudev-dev
+            git config --global --add safe.directory "*" # Dolphin reads its version from the checkout, owned by another user
+            ./build.sh dolphin "$0"
+            chown -R "$1" build dist
+          ' "$VERSION" "$(id -u):$(id -g)"
+
+      - name: Build (macOS)
+        if: runner.os == 'macOS'
+        run: ./build.sh dolphin "$VERSION"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/dolphin-tool-v${{ needs.resolve.outputs.version }}-${{ matrix.asset }}.tar.gz
+          if-no-files-found: error
+
+  release:
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      SHA: ${{ needs.resolve.outputs.sha }}
+      PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        run: cd dist && sha256sum -- * | tee SHA256SUMS
+
+      - name: Publish
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            exit 0
+          fi
+          cat >notes.md <<NOTES
+          dolphin-tool from Dolphin **$VERSION**, built from upstream
+          [dolphin-emu/dolphin@${SHA:0:7}](https://github.com/dolphin-emu/dolphin/commit/$SHA).
+
+          Install with [mise](https://mise.jdx.dev):
+
+          \`\`\`sh
+          mise use github:$GH_REPO@${TAG#v}
+          \`\`\`
+          NOTES
+          flags=()
+          [[ $PRERELEASE == true ]] && flags+=(--prerelease)
+          gh release create "$TAG" dist/* --verify-tag --title "dolphin-tool ${TAG#v}" --notes-file notes.md "${flags[@]}"
