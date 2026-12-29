@@ -1,4 +1,4 @@
-# dolphin-tool-releases
+# dolphin-tool
 
 Prebuilt binaries of `dolphin-tool`, [Dolphin](https://dolphin-emu.org)'s command-line tool for disc
 images (convert between ISO, GCZ, WIA and RVZ; verify; read headers; extract), built by this
@@ -6,7 +6,7 @@ repository's CI from pinned commits of [dolphin-emu/dolphin](https://github.com/
 published as GitHub releases that [mise](https://mise.jdx.dev)'s `github:` backend can install.
 
 ```sh
-mise use github:vic1707/dolphin-tool-releases@2612
+mise use github:vic1707/dolphin-tool@2612
 ```
 
 | asset | built on |

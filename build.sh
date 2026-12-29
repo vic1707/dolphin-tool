@@ -29,7 +29,7 @@ esac
 set -- \
 	-DCMAKE_BUILD_TYPE=Release \
 	-DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-	-DDISTRIBUTOR="vic1707/dolphin-tool-releases" \
+	-DDISTRIBUTOR="vic1707/dolphin-tool" \
 	-DENABLE_CLI_TOOL=ON \
 	-DENABLE_QT=OFF \
 	-DENABLE_NOGUI=OFF \
