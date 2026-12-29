@@ -76,6 +76,11 @@ stage=$(mktemp -d)
 mkdir "$stage/bin"
 cp "$build/Binaries/dolphin-tool" "$stage/bin/"
 strip "$stage/bin/dolphin-tool"
+if [ "$os" = macos ]; then
+	# strip breaks the linker's ad-hoc signature, which Apple Silicon needs to run it: sign it again.
+	codesign --force --sign - "$stage/bin/dolphin-tool"
+	codesign --verify --strict "$stage/bin/dolphin-tool"
+fi
 cp "$source/COPYING" "$stage/"
 
 # Smoke test: it runs, and lists its commands.
